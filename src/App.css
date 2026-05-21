@@ -1,0 +1,650 @@
+import React, { useState, useEffect } from 'react';
+import { Shield, Swords, User, Backpack, Scroll, Map, Menu, Heart, Zap, Crosshair, Activity, ChevronDown, Info, Settings, Trophy, Star, Target, Hammer, PlaySquare, X, Flame, Droplet, MapPin } from 'lucide-react';
+
+// ==========================================
+// БАЗИ ДАНИХ (В майбутньому це будуть окремі файли в папці src/db/)
+// ==========================================
+
+const itemsDB = {
+  "rusty_sword": { id: "rusty_sword", name: "Іржавий Меч", type: "weapon", rarity: "common", level: 1, stats: { physAtk: 2 }, sellPrice: 5, icon: <Swords size={24} />, stackable: false },
+  "worn_doublet": { id: "worn_doublet", name: "Потертий Дублет", type: "chest", rarity: "common", level: 1, stats: { armor: 4 }, sellPrice: 5, icon: <Shield size={24} />, stackable: false },
+  "worn_pants": { id: "worn_pants", name: "Потерті Штани", type: "legs", rarity: "common", level: 1, stats: { armor: 2 }, sellPrice: 3, icon: <Shield size={24} />, stackable: false },
+  "worn_gloves": { id: "worn_gloves", name: "Потерті Рукавиці", type: "gloves", rarity: "common", level: 1, stats: { armor: 1 }, sellPrice: 2, icon: <User size={24} />, stackable: false },
+  "worn_boots": { id: "worn_boots", name: "Потерті Черевики", type: "boots", rarity: "common", level: 1, stats: { armor: 1 }, sellPrice: 2, icon: <Activity size={24} />, stackable: false },
+  "wooden_shield": { id: "wooden_shield", name: "Дерев'яний Щит", type: "shield", rarity: "common", level: 1, stats: { armor: 2, blockChance: 5 }, sellPrice: 4, icon: <Shield size={24} />, stackable: false },
+  "steel_chest": { id: "steel_chest", name: "Сталевий нагрудник", type: "chest", rarity: "uncommon", level: 5, stats: { armor: 12, maxHp: 20 }, sellPrice: 45, icon: <Shield size={24} />, stackable: false },
+  "health_potion": { id: "health_potion", name: "Зілля здоров'я", type: "consumable", rarity: "common", level: 1, description: "Відновлює 30% здоров'я.", sellPrice: 15, stackable: true, stackLimit: 20, icon: <Heart size={24} className="text-red-500" /> },
+  "rough_leather": { id: "rough_leather", name: "Груба шкіра", type: "material", rarity: "common", description: "Звичайний матеріал.", sellPrice: 2, stackable: true, stackLimit: 999, icon: <Scroll size={24} className="text-[#A67C00]" /> },
+  "boar_tusk": { id: "boar_tusk", name: "Ікло кабана", type: "material", rarity: "rare", description: "Рідкісний матеріал з сильного звіра.", sellPrice: 12, stackable: true, stackLimit: 999, icon: <Activity size={24} className="text-gray-400" /> }
+};
+
+const enemiesDB = {
+  "young_boar": { id: "young_boar", name: "Молодий Кабан", rarity: "common", level: 1, maxHp: 40, armor: 4, physAtk: 10, dodge: 2, expReward: 12 },
+  "feral_dog": { id: "feral_dog", name: "Здичавілий Пес", rarity: "common", level: 2, maxHp: 40, armor: 4, physAtk: 12, dodge: 5, expReward: 18 },
+  "enraged_boar": { id: "enraged_boar", name: "Розлючений Кабан", rarity: "strong", level: 3, maxHp: 75, armor: 6, physAtk: 16, dodge: 3, expReward: 35 },
+  "alpha_wolf": { id: "alpha_wolf", name: "Альфа Вовк", rarity: "elite", level: 4, maxHp: 130, armor: 8, physAtk: 22, dodge: 8, expReward: 80 },
+  "shadow_stalker": { id: "shadow_stalker", name: "Тіньовий Ловчий", rarity: "common", level: 4, maxHp: 90, armor: 5, physAtk: 25, dodge: 15, expReward: 45 },
+  "corrupted_bear": { id: "corrupted_bear", name: "Проклятий Ведмідь", rarity: "strong", level: 5, maxHp: 180, armor: 15, physAtk: 28, dodge: 1, expReward: 85 }
+};
+
+const locationsDB = {
+  "abandoned_path": {
+    id: "abandoned_path", name: "Занедбана Стежка", minLevel: 1, maxLevel: 3,
+    description: "Перші кроки у небезпечному світі. Дорога відносно безпечна, але місцева фауна може бути агресивною.",
+    possibleEnemies: ["young_boar", "feral_dog", "enraged_boar", "alpha_wolf"],
+    posX: 20, posY: 30, icon: <MapPin size={24} className="text-green-700" />
+  },
+  "dark_forest": {
+    id: "dark_forest", name: "Темний Ліс", minLevel: 3, maxLevel: 6,
+    description: "Стародавній ліс, куди не проникає сонячне світло. Повітря просякнуте темною магією.",
+    possibleEnemies: ["enraged_boar", "alpha_wolf", "shadow_stalker", "corrupted_bear"],
+    posX: 60, posY: 50, icon: <MapPin size={24} className="text-purple-800" />
+  }
+};
+
+// ==========================================
+// ЛОГІКА ТА МАТЕМАТИКА
+// ==========================================
+
+const calculateStats = (baseAttr, equipment = {}) => {
+  let totalAttr = { ...baseAttr };
+  
+  Object.values(equipment).forEach(itemId => {
+    if (!itemId) return;
+    const item = itemsDB[itemId];
+    if (item?.attributes) {
+      if (item.attributes.strength) totalAttr.strength += item.attributes.strength;
+      if (item.attributes.dexterity) totalAttr.dexterity += item.attributes.dexterity;
+      if (item.attributes.vitality) totalAttr.vitality += item.attributes.vitality;
+      if (item.attributes.resolve) totalAttr.resolve += item.attributes.resolve;
+    }
+  });
+
+  let physAtk = totalAttr.strength * 2;
+  let accuracy = totalAttr.dexterity * 1;
+  let dodgeChance = totalAttr.dexterity * 0.3;
+  let critChance = totalAttr.dexterity * 0.2;
+  let maxHp = totalAttr.vitality * 10;
+  let armor = totalAttr.vitality * 1;
+  let hpRegen = totalAttr.vitality * 0.1;
+  let debuffRes = totalAttr.resolve * 1;
+  let blockChance = 0;
+
+  Object.values(equipment).forEach(itemId => {
+    if (!itemId) return;
+    const item = itemsDB[itemId];
+    if (item?.stats) {
+      if (item.stats.physAtk) physAtk += item.stats.physAtk;
+      if (item.stats.armor) armor += item.stats.armor;
+      if (item.stats.maxHp) maxHp += item.stats.maxHp;
+      if (item.stats.critChance) critChance += item.stats.critChance;
+      if (item.stats.blockChance) blockChance += item.stats.blockChance;
+    }
+  });
+  
+  const damageReduction = armor / (armor + 100);
+  
+  return {
+    totalAttr, physAtk: Math.floor(physAtk), accuracy: accuracy.toFixed(1),
+    critChance: critChance.toFixed(1), dodgeChance: dodgeChance.toFixed(1), 
+    maxHp: Math.floor(maxHp), armor: Math.floor(armor), hpRegen: hpRegen.toFixed(1),
+    debuffRes: debuffRes.toFixed(1), damageReduction: (damageReduction * 100).toFixed(1),
+    blockChance: blockChance.toFixed(1), critDamage: 150 
+  };
+};
+
+const App = () => {
+  const [activeTab, setActiveTab] = useState('combat');
+  const [tgUser, setTgUser] = useState(null);
+  const [showAdModal, setShowAdModal] = useState(false);
+  
+  const [attributes, setAttributes] = useState({ strength: 5, dexterity: 5, vitality: 5, resolve: 5 });
+  const [progression, setProgression] = useState({ level: 1, xp: 0, nextXp: 60, statPoints: 5 });
+  const [inventory, setInventory] = useState([{ id: 'health_potion', count: 3 }]);
+  const [equipment, setEquipment] = useState({
+    head: null, chest: 'worn_doublet', legs: 'worn_pants', 
+    gloves: 'worn_gloves', boots: 'worn_boots', 
+    weapon: 'rusty_sword', shield: null, ring: null
+  });
+  
+  const stats = React.useMemo(() => calculateStats(attributes, equipment), [attributes, equipment]);
+
+  const [playerHp, setPlayerHp] = useState(stats.maxHp);
+  const [playerRage, setPlayerRage] = useState(0);
+  const [currentLocation, setCurrentLocation] = useState('abandoned_path');
+  const [enemy, setEnemy] = useState(null);
+  const [turn, setTurn] = useState(1);
+  const [combatLog, setCombatLog] = useState([{ type: 'info', text: `Система готова. Ви знаходитесь на локації ${locationsDB[currentLocation].name}.` }]);
+  const [resources, setResources] = useState({ gold: 0, gems: 0 });
+
+  const [staminaData, setStaminaData] = useState({
+    current: 100, max: 100, lastTick: Date.now(),
+    adsWatchedToday: 0, lastAdDate: new Date().toDateString()
+  });
+
+  useEffect(() => { setPlayerHp(prev => Math.min(prev, stats.maxHp)); }, [stats.maxHp]);
+
+  useEffect(() => {
+    const regenInterval = setInterval(() => {
+      if (!enemy) setPlayerHp(prev => Math.min(stats.maxHp, prev + parseFloat(stats.hpRegen)));
+    }, 5000); 
+    return () => clearInterval(regenInterval);
+  }, [stats.maxHp, stats.hpRegen, enemy]);
+
+  return (
+    <div className="flex flex-col h-screen bg-[#F4F1EA] text-[#3E3832] font-serif max-w-md mx-auto border-x border-[#D8D0C5] shadow-2xl relative overflow-hidden">
+      <Header resources={resources} tgUser={tgUser} progression={progression} staminaData={staminaData} onStaminaClick={() => setShowAdModal(true)} />
+      <div className="flex-1 overflow-y-auto pb-20 scrollbar-hide">
+        {activeTab === 'combat' && <CombatScreen stats={stats} currentLocation={currentLocation} inventory={inventory} setInventory={setInventory} resources={resources} setResources={setResources} progression={progression} setProgression={setProgression} playerHp={playerHp} setPlayerHp={setPlayerHp} playerRage={playerRage} setPlayerRage={setPlayerRage} staminaData={staminaData} setStaminaData={setStaminaData} enemy={enemy} setEnemy={setEnemy} turn={turn} setTurn={setTurn} combatLog={combatLog} setCombatLog={setCombatLog} />}
+        {activeTab === 'character' && <CharacterScreen stats={stats} attributes={attributes} baseAttributes={attributes} setAttributes={setAttributes} equipment={equipment} progression={progression} setProgression={setProgression} playerHp={playerHp} playerRage={playerRage} />}
+        {activeTab === 'inventory' && <InventoryScreen inventory={inventory} equipment={equipment} setEquipment={setEquipment} />}
+        {activeTab === 'map' && <MapScreen currentLocation={currentLocation} setCurrentLocation={setCurrentLocation} setActiveTab={setActiveTab} staminaData={staminaData} setStaminaData={setStaminaData} setEnemy={setEnemy} setPlayerRage={setPlayerRage} setCombatLog={setCombatLog} />}
+      </div>
+      <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+    </div>
+  );
+};
+
+// ==========================================
+// КОМПОНЕНТИ UI
+// ==========================================
+
+const Header = ({ resources, tgUser, progression, staminaData, onStaminaClick }) => {
+  const xpPercent = progression ? ((progression.xp / progression.nextXp) * 100).toFixed(1) : 0;
+  return (
+    <div className="bg-[#EFEADB] border-b border-[#D8D0C5] p-3 flex justify-between items-center shadow-sm z-10">
+      <div className="flex items-center gap-2">
+        <div className="w-10 h-10 bg-[#D8D0C5] rounded-full border border-[#C5BCB0] flex items-center justify-center shrink-0 shadow-sm"><Swords size={20} className="text-[#5A5045]" /></div>
+        <div>
+          <div className="font-bold text-sm leading-tight">{tgUser?.first_name || 'Герой'}</div>
+          <div className="flex items-center gap-2 mt-0.5">
+            <div className="text-[10px] text-[#7A7065] whitespace-nowrap">Рівень {progression?.level || 1}</div>
+            <div className="w-16 bg-[#D8D0C5] h-1.5 rounded overflow-hidden"><div className="bg-[#005A9C] h-full" style={{ width: `${xpPercent}%` }}></div></div>
+          </div>
+        </div>
+      </div>
+      <div className="flex gap-3 text-xs font-semibold">
+        <div className="flex flex-col items-center"><span className="text-[#A67C00] flex items-center gap-1 drop-shadow-sm">🪙 {resources?.gold || 0}</span></div>
+        <button onClick={onStaminaClick} className="flex flex-col items-center hover:scale-105 active:scale-95 transition bg-[#D8D0C5] px-2 py-0.5 rounded border border-[#C5BCB0]">
+          <span className="text-[#8B0000] flex items-center gap-1 drop-shadow-sm">⚡ {staminaData.current}</span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const MapScreen = ({ currentLocation, setCurrentLocation, setActiveTab, staminaData, setStaminaData, setEnemy, setPlayerRage, setCombatLog }) => {
+  const travelCost = 5;
+
+  const handleTravel = (locId) => {
+    if (locId === currentLocation) return;
+    
+    if (staminaData.current < travelCost) {
+      alert(`Недостатньо витривалості! Потрібно ${travelCost} ⚡`);
+      return;
+    }
+
+    setStaminaData(prev => ({ ...prev, current: prev.current - travelCost }));
+    setCurrentLocation(locId);
+    setEnemy(null); // Скидаємо ворога при подорожі
+    setPlayerRage(0); // Скидаємо лють
+    setCombatLog([{ type: 'info', text: `Ви прибули в нову локацію: ${locationsDB[locId].name}.` }]);
+    setActiveTab('combat'); // Автоматично перекидаємо на вкладку бою
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-[#F4F1EA]">
+      <div className="p-4 bg-[#EFEADB] border-b border-[#D8D0C5] text-center">
+         <h2 className="text-lg font-bold text-[#3E3832]">Карта Світу</h2>
+         <p className="text-xs text-[#7A7065]">Вартість подорожі: <span className="font-bold text-[#8B0000]">{travelCost} ⚡</span></p>
+      </div>
+
+      <div className="relative h-64 bg-[#E0D8CC] border-b border-[#D8D0C5] overflow-hidden shadow-inner flex-shrink-0">
+         <div className="absolute inset-0 opacity-20 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-gray-300 via-gray-400 to-gray-500"></div>
+         
+         {/* Малюємо лінії між локаціями (візуальна фіча) */}
+         <svg className="absolute inset-0 w-full h-full opacity-30">
+            <line x1="20%" y1="30%" x2="60%" y2="50%" stroke="#5A5045" strokeWidth="2" strokeDasharray="5,5" />
+         </svg>
+
+         {Object.values(locationsDB).map(loc => {
+            const isCurrent = currentLocation === loc.id;
+            return (
+              <button 
+                key={loc.id} 
+                onClick={() => handleTravel(loc.id)} 
+                className={`absolute transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 transition-all hover:scale-110 z-10 ${isCurrent ? 'z-20 cursor-default' : 'cursor-pointer'}`} 
+                style={{ left: `${loc.posX}%`, top: `${loc.posY}%` }}
+              >
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center border-2 shadow-lg ${isCurrent ? 'bg-[#F4F1EA] border-[#8B0000] animate-pulse' : 'bg-[#EFEADB] border-[#5A5045]'}`}>
+                  {loc.icon}
+                </div>
+                <div className="bg-[#F4F1EA] px-2 py-0.5 rounded border border-[#C5BCB0] text-[10px] font-bold text-[#3E3832] shadow-sm whitespace-nowrap">
+                  {loc.name} {isCurrent && '(Ви тут)'}
+                </div>
+              </button>
+            )
+         })}
+      </div>
+
+      <div className="p-4 flex-1 overflow-y-auto space-y-3">
+         {Object.values(locationsDB).map(loc => (
+           <div key={loc.id} className={`bg-[#EFEADB] border rounded p-3 shadow-sm flex items-center justify-between ${currentLocation === loc.id ? 'border-[#8B0000]' : 'border-[#D8D0C5]'}`}>
+             <div className="flex gap-3 items-center">
+               <div className="w-10 h-10 bg-[#D8D0C5] rounded flex items-center justify-center border border-[#C5BCB0]">{loc.icon}</div>
+               <div>
+                 <div className="font-bold text-sm text-[#3E3832]">{loc.name}</div>
+                 <div className="text-[10px] text-[#7A7065]">Рівень монстрів: {loc.minLevel} - {loc.maxLevel}</div>
+               </div>
+             </div>
+             
+             <button 
+               onClick={() => handleTravel(loc.id)}
+               disabled={currentLocation === loc.id || staminaData.current < travelCost}
+               className={`px-4 py-2 rounded text-xs font-bold transition shadow-sm ${currentLocation === loc.id ? 'bg-[#D8D0C5] text-[#7A7065] cursor-not-allowed' : (staminaData.current >= travelCost ? 'bg-[#5A5045] text-white hover:bg-[#3E3832]' : 'bg-[#D8D0C5] text-[#A0988D] cursor-not-allowed')}`}
+             >
+               {currentLocation === loc.id ? 'Досліджується' : 'Відправитись'}
+             </button>
+           </div>
+         ))}
+      </div>
+    </div>
+  );
+};
+
+const CombatScreen = ({ stats, currentLocation, inventory, setInventory, setResources, progression, setProgression, playerHp, setPlayerHp, playerRage, setPlayerRage, staminaData, setStaminaData, enemy, setEnemy, turn, setTurn, combatLog, setCombatLog }) => {
+  const spawnCost = 2; 
+
+  const spawnEnemy = () => {
+    if (playerHp <= 0 || staminaData.current < spawnCost) return;
+    setStaminaData(prev => ({ ...prev, current: prev.current - spawnCost }));
+
+    const loc = locationsDB[currentLocation];
+    
+    // Spawn Logic
+    const rarityRoll = Math.random() * 100;
+    let targetRarity = 'common';
+    if (rarityRoll > 75 && rarityRoll <= 95) targetRarity = 'strong';
+    else if (rarityRoll > 95) targetRarity = 'elite';
+
+    let possibleEnemies = loc.possibleEnemies.filter(id => enemiesDB[id].rarity === targetRarity);
+    if (possibleEnemies.length === 0) possibleEnemies = loc.possibleEnemies; 
+
+    const randomEnemyId = possibleEnemies[Math.floor(Math.random() * possibleEnemies.length)];
+    const enemyData = enemiesDB[randomEnemyId];
+    
+    setEnemy({ ...enemyData, hp: enemyData.maxHp, bleedDuration: 0, bleedDmg: 0 });
+    setPlayerRage(0); 
+    setTurn(1);
+    
+    addLog('alert', `На вас напав ${enemyData.name} [${targetRarity.toUpperCase()}]!`);
+  };
+
+  const addLog = (type, text) => setCombatLog(prev => [{ type, text, time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) }, ...prev].slice(0, 5));
+
+  const handleVictory = (deadEnemy) => {
+     let newXp = progression.xp + (deadEnemy.expReward || 15);
+     let newLevel = progression.level;
+     let newNextXp = progression.nextXp;
+     let newStatPoints = progression.statPoints;
+
+     while (newXp >= newNextXp) {
+       newXp -= newNextXp; newLevel += 1;
+       newNextXp = Math.floor(60 * Math.pow(newLevel, 1.6));
+       newStatPoints += 3;
+       addLog('victory', `🌟 Досягнуто ${newLevel} рівня! +3 очки статів.`);
+     }
+     setProgression({ level: newLevel, xp: newXp, nextXp: newNextXp, statPoints: newStatPoints });
+     
+     let earnedGold = Math.floor(Math.random() * 5) + (deadEnemy.level * 2);
+     setResources(prev => ({ ...prev, gold: prev.gold + earnedGold }));
+     
+     const dropRoll = Math.random() * 100;
+     let droppedItemId = null;
+     if (dropRoll < 1) droppedItemId = 'steel_chest'; 
+     else if (dropRoll < 3) droppedItemId = 'rusty_sword'; 
+     else if (dropRoll < 25) droppedItemId = 'boar_tusk'; 
+     else if (dropRoll < 85) droppedItemId = 'rough_leather'; 
+
+     if (droppedItemId) {
+        const itemData = itemsDB[droppedItemId];
+        setInventory(prev => {
+            const existingIndex = prev.findIndex(i => i.id === droppedItemId);
+            const limit = itemData.stackLimit || 1;
+            if (existingIndex >= 0) {
+                let newInv = [...prev];
+                if (newInv[existingIndex].count < limit) newInv[existingIndex].count += 1;
+                else addLog('info', `🎒 Інвентар повний для ${itemData.name}!`);
+                return newInv;
+            } else {
+                return [...prev, { id: droppedItemId, count: 1 }];
+            }
+        });
+        addLog('info', `🎁 Знайдено: ${itemsDB[droppedItemId].name}!`);
+     }
+
+     addLog('victory', `Ви перемогли! Отримано ${deadEnemy.expReward}XP та ${earnedGold}🪙.`);
+     setEnemy(null);
+  };
+
+  const handleAction = (skillId) => {
+    if (enemy.hp <= 0) return;
+
+    let rageCost = 0;
+    let actionName = "Базова атака";
+    let isHit = true;
+    
+    let hitChance = 95 + parseFloat(stats.accuracy) - (enemy.dodge || 0);
+    hitChance = Math.max(15, Math.min(95, hitChance)); 
+
+    isHit = (Math.random() * 100) <= hitChance;
+
+    if (skillId === 'cleave') { rageCost = 20; actionName = "Розсічення"; }
+    else if (skillId === 'rend') { rageCost = 15; actionName = "Рваний удар"; }
+
+    if (playerRage < rageCost) { addLog('info', 'Недостатньо люті!'); return; }
+    
+    if (rageCost > 0) setPlayerRage(prev => Math.max(0, prev - rageCost));
+
+    if (!isHit) {
+        addLog('info', `💨 Ви промахнулися!`);
+    } else {
+        let isCrit = Math.random() * 100 < parseFloat(stats.critChance);
+        let dmgMultiplier = isCrit ? (stats.critDamage / 100) : 1;
+        if (skillId === 'cleave') dmgMultiplier *= 1.25;
+
+        let genRage = rageCost === 0 ? 10 : 0; 
+        if (isCrit) genRage += 5; 
+        if (genRage > 0) setPlayerRage(prev => Math.min(100, prev + genRage));
+
+        addLog('player', `Ви використали ${actionName}${isCrit ? ' (КРИТ)!' : '!'}`);
+
+        const damageReduction = enemy.armor / (enemy.armor + 100);
+        const finalDmg = Math.floor((stats.physAtk * dmgMultiplier) * (1 - damageReduction));
+           
+        enemy.hp = Math.max(0, enemy.hp - finalDmg);
+        addLog('damage', `${enemy.name} отримує ${finalDmg} шкоди.`);
+
+        if (skillId === 'rend') {
+            enemy.bleedDuration = 2;
+            enemy.bleedDmg = Math.max(1, Math.floor(stats.physAtk * 0.20)); 
+            addLog('info', `🩸 Ви викликали кровотечу у ворога!`);
+        }
+    }
+
+    if (enemy.hp <= 0) {
+        handleVictory(enemy);
+        return;
+    }
+
+    setTimeout(() => {
+      let currentEnemyHp = enemy.hp;
+      let currentBleedDur = enemy.bleedDuration;
+
+      if (currentBleedDur > 0) {
+          currentEnemyHp -= enemy.bleedDmg;
+          currentBleedDur -= 1;
+          addLog('damage', `🩸 Кровотеча завдає ${enemy.bleedDmg} шкоди.`);
+          
+          if (currentEnemyHp <= 0) {
+              setEnemy(prev => ({ ...prev, hp: 0, bleedDuration: 0 }));
+              handleVictory(enemy);
+              return;
+          }
+      }
+
+      if (Math.random() * 100 < parseFloat(stats.dodgeChance)) {
+         addLog('info', `💨 Ви ухилилися від атаки!`);
+      } else {
+         let isBlocked = Math.random() * 100 < parseFloat(stats.blockChance);
+         let finalEnemyDmg = enemy.physAtk * (1 - (stats.damageReduction / 100));
+         
+         if (isBlocked) { finalEnemyDmg *= 0.5; addLog('info', `🛡️ Блок! Шкода зменшена.`); }
+         finalEnemyDmg = Math.max(1, Math.floor(finalEnemyDmg));
+
+         setPlayerHp(prev => Math.max(0, prev - finalEnemyDmg));
+         setPlayerRage(prev => Math.min(100, prev + 5)); 
+         addLog('enemy_damage', `${enemy.name} завдає ${finalEnemyDmg} шкоди.`);
+      }
+      
+      setEnemy(prev => ({ ...prev, hp: currentEnemyHp, bleedDuration: currentBleedDur }));
+      setTurn(prev => prev + 1);
+    }, 800);
+  };
+
+  return (
+    <div className="p-4 space-y-4">
+      <div className="text-center font-bold text-lg border-b border-[#D8D0C5] pb-2">Локація: {locationsDB[currentLocation].name}</div>
+
+      <div className="flex justify-between items-center bg-[#EFEADB] p-4 rounded border border-[#D8D0C5] shadow-inner relative">
+        <div className="w-[45%] space-y-2">
+          <div className="font-bold text-sm">Герой <span className="text-[10px] font-normal">Lv.{progression.level}</span></div>
+          <ProgressBar color="bg-[#8B0000]" current={Math.floor(playerHp)} max={Math.floor(stats.maxHp)} icon={<Heart size={12}/>} />
+          <ProgressBar color="bg-orange-600" current={Math.floor(playerRage)} max={100} icon={<Flame size={12}/>} />
+        </div>
+
+        {enemy ? (
+          <div className="w-[45%] text-right space-y-2 relative">
+             <div className="font-bold text-sm flex justify-end items-center gap-1">
+                {enemy.bleedDuration > 0 && <Droplet size={14} className="text-red-600 animate-pulse" />}
+                {enemy.name}
+             </div>
+             <ProgressBar color="bg-[#8B0000]" current={Math.floor(enemy.hp)} max={Math.floor(enemy.maxHp)} icon={<Heart size={12}/>} reverse />
+             <div className="text-[9px] text-[#7A7065] mt-1">{enemy.rarity.toUpperCase()}</div>
+          </div>
+        ) : (
+          <div className="w-[45%] flex items-center justify-center text-xs text-[#7A7065] italic border border-dashed border-[#C5BCB0] h-12 rounded">
+            Немає ворога
+          </div>
+        )}
+      </div>
+
+      <div className="bg-[#EFEADB] border border-[#D8D0C5] rounded p-3">
+        {enemy && enemy.hp > 0 ? (
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => handleAction('attack')} disabled={playerHp <= 0} className="bg-[#5A5045] text-white py-2 rounded text-xs font-bold hover:bg-[#3E3832]">
+              Базова атака (+10 Люті)
+            </button>
+            <button onClick={() => handleAction('rend')} disabled={playerRage < 15 || playerHp <= 0} className={`py-2 rounded text-xs font-bold ${playerRage >= 15 ? 'bg-red-700 text-white hover:bg-red-800' : 'bg-[#D8D0C5] text-[#A0988D] cursor-not-allowed'}`}>
+              Рваний удар (15 Люті)
+            </button>
+            <button onClick={() => handleAction('cleave')} disabled={playerRage < 20 || playerHp <= 0} className={`py-2 rounded text-xs font-bold ${playerRage >= 20 ? 'bg-[#8B0000] text-white hover:bg-[#660000]' : 'bg-[#D8D0C5] text-[#A0988D] cursor-not-allowed'} col-span-2`}>
+              Розсічення (20 Люті)
+            </button>
+          </div>
+        ) : (
+          <button onClick={spawnEnemy} disabled={staminaData.current < spawnCost || playerHp <= 0} className="w-full bg-[#8B0000] text-white py-3 rounded text-sm font-bold shadow-sm flex items-center justify-center gap-2 hover:bg-[#660000] transition">
+             Шукати ворога (2 ⚡)
+          </button>
+        )}
+      </div>
+
+      <div className="bg-[#EFEADB] border border-[#D8D0C5] rounded p-3 text-xs h-32 overflow-hidden">
+        {combatLog.map((log, i) => (
+          <div key={i} className={`opacity-${i === 0 ? '100' : 100 - i * 20} mb-1 ${log.type === 'damage' || log.type === 'enemy_damage' ? 'text-[#8B0000] font-bold' : ''}`}>
+            {log.text}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const CharacterScreen = ({ stats, attributes, baseAttributes, setAttributes, equipment, progression, setProgression, playerHp, playerRage }) => {
+  const [charTab, setCharTab] = useState('person');
+
+  const handleAddStat = (statName) => {
+     if (progression.statPoints > 0) {
+       setAttributes(prev => ({ ...prev, [statName]: prev[statName] + 1 }));
+       setProgression(prev => ({ ...prev, statPoints: prev.statPoints - 1 }));
+     }
+  }
+
+  const renderEquipSlot = (slotName, icon) => {
+    const itemId = equipment[slotName];
+    if (itemId && itemsDB[itemId]) {
+      const item = itemsDB[itemId];
+      return (
+        <div className={`w-10 h-10 bg-[#E0D8CC] border-[#C5BCB0] rounded flex items-center justify-center relative shadow-sm border`}>
+          <div className="text-gray-600">{React.cloneElement(item.icon, { size: 20 })}</div>
+        </div>
+      );
+    }
+    return (
+      <div className="w-10 h-10 bg-[#E0D8CC] border border-[#C5BCB0] rounded flex flex-col items-center justify-center relative shadow-sm opacity-50">
+        <div className="text-[#A0988D]">{icon}</div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="flex justify-around bg-[#EFEADB] border-b border-[#D8D0C5] text-xs font-bold">
+        <button onClick={() => setCharTab('person')} className={`p-3 border-b-2 ${charTab === 'person' ? 'border-[#8B0000] text-[#8B0000]' : 'border-transparent text-[#7A7065]'}`}>Атрибути</button>
+        <button onClick={() => setCharTab('params')} className={`p-3 border-b-2 ${charTab === 'params' ? 'border-[#8B0000] text-[#8B0000]' : 'border-transparent text-[#7A7065]'}`}>Параметри</button>
+      </div>
+
+      <div className="p-4 space-y-4">
+        {charTab === 'person' && (
+          <>
+            <div className="bg-[#EFEADB] border border-[#D8D0C5] p-4 rounded text-center shadow-inner relative">
+               <div className="w-32 h-40 mx-auto bg-[#D8D0C5] border border-[#C5BCB0] rounded mb-4 flex items-center justify-center relative">
+                 <User size={60} className="text-[#5A5045]"/>
+                 <div className="absolute -left-12 top-0 space-y-2">
+                   {renderEquipSlot('head', <User size={16}/>)}
+                   {renderEquipSlot('chest', <Shield size={16}/>)}
+                   {renderEquipSlot('legs', <Shield size={16}/>)}
+                   {renderEquipSlot('boots', <Activity size={16}/>)}
+                 </div>
+                 <div className="absolute -right-12 top-0 space-y-2">
+                   {renderEquipSlot('weapon', <Swords size={16}/>)}
+                   {renderEquipSlot('shield', <Shield size={16}/>)}
+                   {renderEquipSlot('gloves', <User size={16}/>)}
+                   {renderEquipSlot('ring', <Star size={16}/>)}
+                 </div>
+               </div>
+            </div>
+
+            <div className="bg-[#EFEADB] border border-[#D8D0C5] p-4 rounded">
+              <div className="flex justify-between items-center border-b border-[#D8D0C5] pb-2 mb-2">
+                <h3 className="font-bold">Атрибути</h3>
+                <div className="text-xs text-[#005A9C] font-bold">Очок: {progression.statPoints}</div>
+              </div>
+              <div className="space-y-2 text-sm">
+                <AttributeRow label="Сила (STR)" base={baseAttributes.strength} total={stats.totalAttr.strength} onAdd={() => handleAddStat('strength')} canAdd={progression.statPoints > 0} />
+                <AttributeRow label="Спритність (DEX)" base={baseAttributes.dexterity} total={stats.totalAttr.dexterity} onAdd={() => handleAddStat('dexterity')} canAdd={progression.statPoints > 0} />
+                <AttributeRow label="Витривалість (VIT)" base={baseAttributes.vitality} total={stats.totalAttr.vitality} onAdd={() => handleAddStat('vitality')} canAdd={progression.statPoints > 0} />
+                <AttributeRow label="Рішучість (RES)" base={baseAttributes.resolve} total={stats.totalAttr.resolve} onAdd={() => handleAddStat('resolve')} canAdd={progression.statPoints > 0} />
+              </div>
+            </div>
+          </>
+        )}
+
+        {charTab === 'params' && (
+           <div className="space-y-4">
+             <div className="bg-[#EFEADB] border border-[#D8D0C5] p-3 rounded shadow-sm">
+                <h3 className="font-bold border-b border-[#D8D0C5] pb-1 mb-2 text-sm text-[#8B0000]">Наступальні</h3>
+                <div className="space-y-1 text-xs">
+                  <StatRow label="Фізична атака" value={stats.physAtk} />
+                  <StatRow label="Точність" value={stats.accuracy} />
+                  <StatRow label="Шанс крит. удару" value={`${stats.critChance}%`} />
+                  <StatRow label="Крит. шкода" value={`${stats.critDamage}%`} />
+                </div>
+             </div>
+             <div className="bg-[#EFEADB] border border-[#D8D0C5] p-3 rounded shadow-sm">
+                <h3 className="font-bold border-b border-[#D8D0C5] pb-1 mb-2 text-sm text-[#005A9C]">Захисні</h3>
+                <div className="space-y-1 text-xs">
+                  <StatRow label="Броня" value={stats.armor} />
+                  <StatRow label="Зменшення шкоди (DR)" value={`${stats.damageReduction}%`} />
+                  <StatRow label="Шанс ухилення" value={`${stats.dodgeChance}%`} />
+                  <StatRow label="Шанс блоку" value={`${stats.blockChance}%`} />
+                </div>
+             </div>
+             <div className="bg-[#EFEADB] border border-[#D8D0C5] p-3 rounded shadow-sm">
+                <h3 className="font-bold border-b border-[#D8D0C5] pb-1 mb-2 text-sm text-[#5A5045]">Допоміжні</h3>
+                <div className="space-y-1 text-xs">
+                  <StatRow label="Реген. HP (поза боєм)" value={`${stats.hpRegen}/ 5с`} />
+                  <StatRow label="Опір дебафам" value={`${stats.debuffRes}%`} />
+                </div>
+             </div>
+           </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const InventoryScreen = ({ inventory, equipment, setEquipment }) => {
+    return (
+        <div className="p-4 space-y-4">
+            <div className="bg-[#EFEADB] border border-[#D8D0C5] p-4 rounded text-center">
+                <h3 className="font-bold border-b border-[#D8D0C5] pb-2 mb-3">Ваш Інвентар</h3>
+                <div className="grid grid-cols-4 gap-2">
+                    {inventory.map((item, idx) => {
+                        const dbData = itemsDB[item.id];
+                        return (
+                            <div key={idx} className="bg-[#D8D0C5] p-2 rounded relative flex flex-col items-center justify-center border border-[#C5BCB0] aspect-square">
+                                {dbData.icon}
+                                {item.count > 1 && <span className="absolute bottom-1 right-1 text-[9px] font-bold bg-[#3E3832] text-white px-1 rounded">{item.count}</span>}
+                            </div>
+                        )
+                    })}
+                </div>
+            </div>
+        </div>
+    )
+}
+
+const AttributeRow = ({ label, base, total, onAdd, canAdd }) => {
+  const bonus = total - base;
+  return (
+    <div className="flex justify-between items-center">
+      <span className="font-bold text-[#5A5045]">{label}</span>
+      <div className="flex items-center gap-2">
+        <span className="font-bold">{base}{bonus > 0 && <span className="text-green-600 ml-1 text-xs">(+{bonus})</span>}</span>
+        <button onClick={onAdd} disabled={!canAdd} className={`w-5 h-5 rounded flex items-center justify-center text-xs font-bold border ${canAdd ? 'bg-[#D8D0C5] border-[#C5BCB0] hover:bg-white text-[#3E3832]' : 'bg-[#E0D8CC] border-[#D8D0C5] text-[#A0988D] cursor-not-allowed'}`}>+</button>
+      </div>
+    </div>
+  );
+};
+
+const ProgressBar = ({ current, max, color, icon, reverse = false }) => {
+  const percent = Math.min(100, Math.max(0, (current / max) * 100));
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      {!reverse && icon}
+      <div className="flex-1 bg-[#D8D0C5] h-4 rounded overflow-hidden border border-[#C5BCB0] relative">
+        <div className={`h-full ${color} transition-all duration-300 ease-out`} style={{ width: `${percent}%`, float: reverse ? 'right' : 'left' }} />
+        <div className="absolute inset-0 flex items-center justify-center text-[10px] text-white font-bold drop-shadow-md">{Math.floor(current)} / {Math.floor(max)}</div>
+      </div>
+      {reverse && icon}
+    </div>
+  );
+};
+
+const StatRow = ({ label, value }) => (
+  <div className="flex justify-between items-center border-b border-dashed border-[#D8D0C5] pb-1">
+    <div className="text-[#5A5045]">{label}</div><div className="font-bold">{value}</div>
+  </div>
+);
+
+const BottomNav = ({ activeTab, setActiveTab }) => {
+  const tabs = [
+    { id: 'combat', icon: <Swords size={20} />, label: 'Бій' },
+    { id: 'character', icon: <User size={20} />, label: 'Герой' },
+    { id: 'inventory', icon: <Backpack size={20} />, label: 'Інвентар' },
+    { id: 'map', icon: <Map size={20} />, label: 'Світ' },
+  ];
+
+  return (
+    <div className="absolute bottom-0 w-full bg-[#EFEADB] border-t border-[#D8D0C5] flex justify-around pb-4 pt-2">
+      {tabs.map(tab => (
+        <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex flex-col items-center p-2 rounded transition-colors ${activeTab === tab.id ? 'text-[#8B0000]' : 'text-[#7A7065]'}`}>
+          {tab.icon}<span className="text-[10px] mt-1 font-bold">{tab.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+};
+
+export default App;

@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(circle at 20% 0%, rgba(196, 166, 118, 0.22), transparent 28rem),
+    linear-gradient(135deg, #2d2a26, #5a5248 42%, #312d28);
+}
+
+.sketch-card {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.45) inset,
+    0 2px 8px rgba(47, 38, 28, 0.12);
+}
+
+.sketch-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.08;
+  background-image:
+    linear-gradient(91deg, transparent 0 47%, rgba(50, 40, 30, 0.55) 48%, transparent 49%),
+    radial-gradient(circle at 18% 24%, rgba(40, 31, 22, 0.35) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 78% 64%, rgba(40, 31, 22, 0.25) 0 1px, transparent 1.5px);
+  background-size: 42px 100%, 31px 31px, 37px 37px;
+  mix-blend-mode: multiply;
+}
+
+.ink-cta {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 42%),
+    #8b1f1f;
+  box-shadow:
+    0 2px 0 #5c1515,
+    0 0 0 1px rgba(255, 255, 255, 0.18) inset;
+}
+
+.ink-cta:active {
+  transform: translateY(1px) scale(0.99);
+  box-shadow: 0 1px 0 #5c1515;
+}
+
+.brush-bar {
+  clip-path: polygon(1% 18%, 98% 6%, 100% 82%, 2% 94%);
+}
+
+.battle-banner {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 34%),
+    linear-gradient(0deg, rgba(25, 8, 8, 0.42), transparent 46%),
+    linear-gradient(90deg, #43100e, #a32820 18%, #be342a 48%, #8b1e1b 74%, #35100f);
+  clip-path: polygon(0 15%, 10% 1%, 38% 8%, 66% 2%, 100% 12%, 97% 44%, 100% 80%, 69% 92%, 31% 86%, 2% 100%, 5% 56%);
+  border-bottom: 1px solid rgba(255, 214, 150, 0.18);
+}
+
+.battle-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(176deg, transparent 0 30%, rgba(255, 220, 160, 0.18) 33%, transparent 38%),
+    linear-gradient(2deg, rgba(0, 0, 0, 0.42), transparent 25%, rgba(255, 255, 255, 0.12) 56%, transparent 78%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 4px);
+  mix-blend-mode: overlay;
+}
+
+.animate-breathe {
+  transform-origin: 50% 72%;
+  animation: breathe 3.8s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.018) translateY(-0.5px);
+  }
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.scrollbar-hide {
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
